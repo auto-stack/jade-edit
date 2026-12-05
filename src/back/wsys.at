@@ -185,7 +185,11 @@ pub fn write_body(path str, body str) bool {
         }
     }
     out = out + body
-    File.write_text(full, out)
+    try {
+        File.write_text(full, out)
+    } catch {
+        return false
+    }
     return File.exists(full)
 }
 

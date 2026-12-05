@@ -146,3 +146,13 @@ For implementation details, use the [developer overview](docs/README.md), [archi
 面不随肤重染。主题主合同:auto-os `docs/plans/`(PLAN-061,
 061-external-workspaces-theme-adoption);宿主策略规范:auto-os
 `docs/specs/shell/host-theme-policy-and-delivery.md`。
+
+## ACE Desktop Acceptance (`PLAN-064 / B-A10`)
+
+Run the permanent ACE desktop acceptance suite (two isolated ACE sessions plus negative `AUTO_UI_ENGINE=vm` refusal) with:
+
+```powershell
+python tests/ace_acceptance.py -v
+```
+
+Coverage: isolated `AUTO_JADE_WORKSPACE` cold boot, open/edit/save with verbatim YAML frontmatter & restart persistence, draft checkpoint & restart recovery, write-denied bad save preserving the original disk file, multi-doc tab isolation, and `AUTO_UI_ENGINE=vm` refusal.

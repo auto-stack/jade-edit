@@ -38,6 +38,44 @@ use back.api: tree, ws_root, link_index, search_wiki, page_names, create_page, t
 
 style warn_label = "text-[12px] text-amber-400 mr-1"
 
+fn str_to_int(s str) int {
+    var acc int = 0
+    var neg bool = false
+    var started bool = false
+    var i int = 0
+    let n int = s.len()
+    while i < n {
+        let ch str = s.substr(i, 1)
+        if !started && ch == "-" {
+            neg = true
+            started = true
+        } else {
+            var d int = -1
+            if ch == "0" { d = 0 }
+            if ch == "1" { d = 1 }
+            if ch == "2" { d = 2 }
+            if ch == "3" { d = 3 }
+            if ch == "4" { d = 4 }
+            if ch == "5" { d = 5 }
+            if ch == "6" { d = 6 }
+            if ch == "7" { d = 7 }
+            if ch == "8" { d = 8 }
+            if ch == "9" { d = 9 }
+            if d >= 0 {
+                acc = acc * 10 + d
+                started = true
+            } else {
+                if started {
+                    break
+                }
+            }
+        }
+        i = i + 1
+    }
+    if neg { return -acc }
+    return acc
+}
+
 // —— 链接面板派生（PLAN-003 T-03）。数据态在 App 模型（⚠ 不入 store：
 // vm 轨 store 上下文 json.to_value 产物直落裸 vmref 损坏——T-03 三形态
 // 实测，dump `link_pages: <vmref> (unknown)`、.len() 消费即零；App 上下
@@ -1904,7 +1942,7 @@ widget App {
                                                 onclick: .FindPick(r.path)
                                                 style: "w-full justify-start px-3 h-6 text-left text-[12px]"
                                             }
-                                            text find_row_path(r) { style: "text-[10px] text-muted-foreground px-3" }
+                                            text r.path { style: "text-[10px] text-muted-foreground px-3" }
                                         }
                                     }
                                 }
@@ -2256,14 +2294,14 @@ widget App {
                                             onclick: .QuickPick(r.path)
                                             style: "w-full justify-start px-3 h-6 text-left text-[12px] bg-accent"
                                         }
-                                        text find_row_path(r) { style: "text-[10px] text-muted-foreground px-3" }
+                                        text r.path { style: "text-[10px] text-muted-foreground px-3" }
                                     }
                                     if r.path != .quick_first_path {
                                         button (text: r.dtitle, variant: "ghost") {
                                             onclick: .QuickPick(r.path)
                                             style: "w-full justify-start px-3 h-6 text-left text-[12px]"
                                         }
-                                        text find_row_path(r) { style: "text-[10px] text-muted-foreground px-3" }
+                                        text r.path { style: "text-[10px] text-muted-foreground px-3" }
                                     }
                                 }
                             }
@@ -2655,7 +2693,7 @@ widget App {
             var rp_raw str = ""
             var rp_ok bool = true
             try {
-                rp_raw = recent_paths_get()
+                rp_raw = recent_paths_get().await
             } catch (e) {
                 rp_ok = false
             }
@@ -2682,7 +2720,7 @@ widget App {
             var body str = recents_join(.recent_paths)
             var ok bool = true
             try {
-                recent_paths_set(body)
+                recent_paths_set(body).await
             } catch (e) {
                 ok = false
             }
@@ -2703,7 +2741,7 @@ widget App {
             var rows List = []
             try {
                 // ⚠ call-arg 形（D-20⑤——identifier 实参 vue 轨恒等发射）
-                rows = json.to_value(draft_pending())
+                rows = json.to_value(draft_pending().await)
             } catch (e) {
                 ok = false
             }
@@ -2721,7 +2759,7 @@ widget App {
                         st = "missing"
                         var ex bool = false
                         try {
-                            ex = exists(pth)
+                            ex = exists(pth).await
                         } catch (e2) {
                             ex = false
                         }
@@ -2730,7 +2768,7 @@ widget App {
                             var dbody str = ""
                             var dok bool = true
                             try {
-                                dbody = draft_read(d, q)
+                                dbody = draft_read(d, q).await
                             } catch (e3) {
                                 dok = false
                             }
@@ -2738,7 +2776,7 @@ widget App {
                                 var sbody str = ""
                                 var sok bool = true
                                 try {
-                                    sbody = read_wiki(pth)
+                                    sbody = read_wiki(pth).await
                                 } catch (e4) {
                                     sok = false
                                 }
@@ -2800,8 +2838,8 @@ widget App {
             var parts = k.split(":")
             if parts.len() == 3 {
                 var d str = parts[0]
-                var q int = parts[1].parse_int()
-                var ln int = parts[2].parse_int()
+                var q int = str_to_int(parts[1])
+                var ln int = str_to_int(parts[2])
                 var nm str = ""
                 var ev int = 0
                 var i int = 0
@@ -2823,8 +2861,8 @@ widget App {
             var parts = k.split(":")
             if parts.len() == 3 {
                 var d str = parts[0]
-                var q int = parts[1].parse_int()
-                var ev int = parts[2].parse_int()
+                var q int = str_to_int(parts[1])
+                var ev int = str_to_int(parts[2])
                 store.DraftSettleOf(d, q, "discarded", ev, "")
                 .RecoverReload()
             }
@@ -2844,7 +2882,7 @@ widget App {
                 .FtToggle(path)
             } else {
                 .ft_sel = path
-                store.Open({ path: path })
+                store.Open(path)
                 // 最近打开触点（PLAN-020——开档成功头插去重置顶）+ 持久化
                 //（PLAN-021——变更即存）
                 .recent_paths = push_recent(.recent_paths, path)
@@ -2905,7 +2943,7 @@ widget App {
             var r str = ""
             var ok bool = true
             try {
-                r = daily_note()
+                r = daily_note().await
             } catch (e) {
                 ok = false
             }
@@ -2913,7 +2951,7 @@ widget App {
                 console_log("daily: failed")
             }
             if r != "" {
-                store.Open({ path: r })
+                store.Open(r)
                 // 最近打开触点（PLAN-020——ActDaily 直开口同收录）+ 持久化
                 //（PLAN-021——变更即存）
                 .recent_paths = push_recent(.recent_paths, r)
@@ -2985,10 +3023,10 @@ widget App {
             var root str = ""
             var nodes List = []
             try {
-                root = ws_root()
+                root = ws_root().await
                 // PLAN-018 depth 8 统一（SD-1801）：tree/link/tags 前台
                 // 取数 4→8——fs.tree 钳制上限内，深目录覆盖收窄收口。
-                nodes = json.to_value(tree(root, 8))
+                nodes = json.to_value(tree(root, 8).await)
                 .ft_nodes = nodes
                 .ws_name = file_basename(root)
                 .status = "ready"
@@ -3004,7 +3042,7 @@ widget App {
             // .store.ws_warn——零 computed 串接 D-33②；计数只入 console）。
             // store 写入经 WsWarn msg（App→store 单向在册通道——直接字段
             // 赋值无先例）。
-            var ad_count int = collect_ad_paths(nodes).len()
+            var ad_count int = collect_ad_paths(.ft_nodes).len()
             if ad_count > 200 {
                 store.WsWarn("工作区超 200 页（上游 VM 上限）——索引可能不稳定")
                 console_log("warn: workspace over 200 pages (" + ad_count.str() + ")")
@@ -3031,9 +3069,9 @@ widget App {
             var lp List = []
             var lok bool = true
             try {
-                lj = link_index("", 8)
+                lj = link_index("", 8).await
                 .links_json = lj
-                lp = json.to_value(link_index("", 8))
+                lp = json.to_value(link_index("", 8).await)
             } catch (e) {
                 lok = false
             }
@@ -3083,7 +3121,7 @@ widget App {
                     var rows List = []
                     var ok bool = true
                     try {
-                        rows = json.to_value(search_wiki(stem, 20))
+                        rows = json.to_value(search_wiki(stem, 20).await)
                     } catch (e) {
                         ok = false
                     }
@@ -3117,10 +3155,10 @@ widget App {
          var lr str = ""
          var lok bool = true
          try {
-             lr = lc_plan_b("linkify" + "|" + path + "|" + path_stem(.store.active_path) + "|" + "")
+             lr = lc_plan_b("linkify" + "|" + path + "|" + path_stem(.store.active_path) + "|" + "").await
          } catch (e9) {
              lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
          }
          store.LcGate(lr + "\u0001" + "linkify" + "|" + path + "|" + path_stem(.store.active_path) + "|" + "")
          if .store.lc_verdict == "drift" {
@@ -3132,7 +3170,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -3147,7 +3185,7 @@ widget App {
              var lcr str = ""
              var lcok bool = true
              try {
-                 lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                 lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
              } catch (e11) {
                  lcok = false
              }
@@ -3171,7 +3209,7 @@ widget App {
         }
         .OpenLink(path) -> {
             if path != "" {
-                store.Open({ path: path })
+                store.Open(path)
                 // 最近打开触点（PLAN-020——开档成功头插去重置顶；CreateGo
                 // 等建页导航经本口同收录）+ 持久化（PLAN-021——变更即存）
                 .recent_paths = push_recent(.recent_paths, path)
@@ -3217,7 +3255,7 @@ widget App {
                 var res List = []
                 var rok bool = true
                 try {
-                    res = json.to_value(resolve_wiki_link(target))
+                    res = json.to_value(resolve_wiki_link(target).await)
                 } catch (e) {
                     rok = false
                 }
@@ -3271,13 +3309,13 @@ widget App {
                             } else {
                                 if tp == t_path {
                                     // 目标 = 源页：同步激活自身（零读盘）
-                                    store.NavCommit({ uid: t_uid, gen: t_gen, key: t_key, body: t_body, path: tp, anchor: anc, body2: t_body })
+                                    store.NavCommit(t_uid, t_gen, t_key, t_body, tp, anc, t_body)
                                 } else {
                                     // —— 等待窗②：目标读盘（只读）——
                                     var body2 str = ""
                                     var dok bool = true
                                     try {
-                                        body2 = read_wiki(tp)
+                                        body2 = read_wiki(tp).await
                                     } catch (e2) {
                                         dok = false
                                     }
@@ -3295,7 +3333,7 @@ widget App {
                                         if !g2 {
                                             console_log("nav: stale-after-read")
                                         } else {
-                                            store.NavCommit({ uid: t_uid, gen: t_gen, key: t_key, body: t_body, path: tp, anchor: anc, body2: body2 })
+                                            store.NavCommit(t_uid, t_gen, t_key, t_body, tp, anc, body2)
                                         }
                                     }
                                 }
@@ -3328,7 +3366,7 @@ widget App {
             var rows List = []
             var ok bool = true
             try {
-                rows = json.to_value(tags_index("", 8))
+                rows = json.to_value(tags_index("", 8).await)
             } catch (e) {
                 ok = false
             }
@@ -3390,7 +3428,7 @@ widget App {
             var rows List = []
             var ok bool = true
             try {
-                rows = json.to_value(search_wiki(q, 20))
+                rows = json.to_value(search_wiki(q, 20).await)
             } catch (e) {
                 ok = false
             }
@@ -3438,7 +3476,7 @@ widget App {
             var rows List = []
             var ok bool = true
             try {
-                rows = json.to_value(page_names())
+                rows = json.to_value(page_names().await)
             } catch (e) {
                 ok = false
             }
@@ -3607,12 +3645,12 @@ widget App {
                         i = i + 1
                     }
                     if found >= 0 {
-                        store.NavCommit({ uid: t_uid, gen: t_gen, key: t_key, body: t_body, path: path, anchor: "", body2: "" })
+                        store.NavCommit(t_uid, t_gen, t_key, t_body, path, "", "")
                     } else {
                         var ex bool = false
                         var eok bool = true
                         try {
-                            ex = exists(path)
+                            ex = exists(path).await
                         } catch (e) {
                             eok = false
                         }
@@ -3638,7 +3676,7 @@ widget App {
                                     var body2 str = ""
                                     var rok bool = true
                                     try {
-                                        body2 = read_wiki(path)
+                                        body2 = read_wiki(path).await
                                     } catch (e2) {
                                         rok = false
                                     }
@@ -3657,7 +3695,7 @@ widget App {
                                         if !g2 {
                                             console_log("quick: stale-after-read " + path)
                                         } else {
-                                            store.NavCommit({ uid: t_uid, gen: t_gen, key: t_key, body: t_body, path: path, anchor: "", body2: body2 })
+                                            store.NavCommit(t_uid, t_gen, t_key, t_body, path, "", body2)
                                         }
                                     }
                                 }
@@ -3740,7 +3778,7 @@ widget App {
                 var r str = ""
                 var ok bool = true
                 try {
-                    r = create_page(.store.create_target)
+                    r = create_page(.store.create_target).await
                 } catch (e) {
                     ok = false
                 }
@@ -3761,7 +3799,7 @@ widget App {
                         var body2 str = ""
                         var dok bool = true
                         try {
-                            body2 = read_wiki(r)
+                            body2 = read_wiki(r).await
                         } catch (e2) {
                             dok = false
                         }
@@ -3770,7 +3808,7 @@ widget App {
                             var f_gen int = .store.sel_gen
                             var f_key str = .store.active_key
                             var f_body str = .store.active_body
-                            store.NavCommit({ uid: f_uid, gen: f_gen, key: f_key, body: f_body, path: r, anchor: nav_anc, body2: body2 })
+                            store.NavCommit(f_uid, f_gen, f_key, f_body, r, nav_anc, body2)
                         } else {
                             .OpenLink(r)
                         }
@@ -3807,7 +3845,7 @@ widget App {
             var r str = ""
             var ok bool = true
             try {
-                r = create_page(.new_q)
+                r = create_page(.new_q).await
             } catch (e) {
                 ok = false
             }
@@ -3816,7 +3854,7 @@ widget App {
             }
             if r != "" {
                 store.NewClose()
-                store.Open({ path: r })
+                store.Open(r)
                 // 最近打开触点（PLAN-020——NewGo 直开口同收录）+ 持久化
                 //（PLAN-021——变更即存）
                 .recent_paths = push_recent(.recent_paths, r)
@@ -3873,10 +3911,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("delete" + "|" + .ft_sel + "|" + "" + "|" + "")
+            lr = lc_plan_b("delete" + "|" + .ft_sel + "|" + "" + "|" + "").await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
         store.LcGate(lr + "\u0001" + "delete" + "|" + .ft_sel + "|" + "" + "|" + "")
         if .store.lc_verdict == "drift" {
@@ -3888,7 +3926,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -3903,7 +3941,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -3991,10 +4029,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("rename" + "|" + .store.active_path + "|" + .rename_q + "|" + "")
+            lr = lc_plan_b("rename" + "|" + .store.active_path + "|" + .rename_q + "|" + "").await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
         store.LcGate(lr + "\u0001" + "rename" + "|" + .store.active_path + "|" + .rename_q + "|" + "")
         if .store.lc_verdict == "drift" {
@@ -4006,7 +4044,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4021,7 +4059,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -4067,7 +4105,7 @@ widget App {
                 var rows List = []
                 var ok bool = true
                 try {
-                    rows = json.to_value(page_meta(.store.active_path))
+                    rows = json.to_value(page_meta(.store.active_path).await)
                 } catch (e) {
                     ok = false
                 }
@@ -4118,7 +4156,7 @@ widget App {
             var r str = ""
             var ok bool = true
             try {
-                r = set_page_meta(.store.active_path, .meta_q_title, .meta_q_tags, .meta_q_aliases)
+                r = set_page_meta(.store.active_path, .meta_q_title, .meta_q_tags, .meta_q_aliases).await
             } catch (e) {
                 ok = false
             }
@@ -4162,7 +4200,7 @@ widget App {
             var r str = ""
             var ok bool = true
             try {
-                r = create_dir(.dir_q)
+                r = create_dir(.dir_q).await
             } catch (e) {
                 ok = false
             }
@@ -4236,10 +4274,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("move" + "|" + .ft_sel + "|" + .move_q + "|" + "")
+            lr = lc_plan_b("move" + "|" + .ft_sel + "|" + .move_q + "|" + "").await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
         store.LcGate(lr + "\u0001" + "move" + "|" + .ft_sel + "|" + .move_q + "|" + "")
         if .store.lc_verdict == "drift" {
@@ -4251,7 +4289,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4266,7 +4304,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -4337,10 +4375,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("deldir" + "|" + dir_trim(.deldir_q) + "|" + "" + "|" + "")
+            lr = lc_plan_b("deldir" + "|" + dir_trim(.deldir_q) + "|" + "" + "|" + "").await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
         store.LcGate(lr + "\u0001" + "deldir" + "|" + dir_trim(.deldir_q) + "|" + "" + "|" + "")
         if .store.lc_verdict == "drift" {
@@ -4352,7 +4390,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4367,7 +4405,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -4447,10 +4485,10 @@ widget App {
          var lr str = ""
          var lok bool = true
          try {
-             lr = lc_plan_b("rendir" + "|" + dir_trim(.rendir_target) + "|" + .rendir_q + "|" + "")
+             lr = lc_plan_b("rendir" + "|" + dir_trim(.rendir_target) + "|" + .rendir_q + "|" + "").await
          } catch (e9) {
              lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
          }
          store.LcGate(lr + "\u0001" + "rendir" + "|" + dir_trim(.rendir_target) + "|" + .rendir_q + "|" + "")
          if .store.lc_verdict == "drift" {
@@ -4462,7 +4500,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4477,7 +4515,7 @@ widget App {
              var lcr str = ""
              var lcok bool = true
              try {
-                 lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                 lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
              } catch (e11) {
                  lcok = false
              }
@@ -4592,10 +4630,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("movedir" + "|" + dir_trim(.movedir_src) + "|" + dir_trim(.movedir_dst) + "|" + strat)
+            lr = lc_plan_b("movedir" + "|" + dir_trim(.movedir_src) + "|" + dir_trim(.movedir_dst) + "|" + strat).await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
                 var strat2 str = ""
                 if .dirmerge_on {
@@ -4611,7 +4649,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4626,7 +4664,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -4664,7 +4702,7 @@ widget App {
             var rows List = []
             var ok bool = true
             try {
-                rows = json.to_value(trash_list())
+                rows = json.to_value(trash_list().await)
             } catch (e) {
                 ok = false
             }
@@ -4693,10 +4731,10 @@ widget App {
         var lr str = ""
         var lok bool = true
         try {
-            lr = lc_plan_b("restore" + "|" + entry + "|" + "" + "|" + "")
+            lr = lc_plan_b("restore" + "|" + entry + "|" + "" + "|" + "").await
         } catch (e9) {
             lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
         }
         store.LcGate(lr + "\u0001" + "restore" + "|" + entry + "|" + "" + "|" + "")
         if .store.lc_verdict == "drift" {
@@ -4708,7 +4746,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4723,7 +4761,7 @@ widget App {
             var lcr str = ""
             var lcok bool = true
             try {
-                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+                lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
             } catch (e11) {
                 lcok = false
             }
@@ -4737,7 +4775,7 @@ widget App {
                     var rows2 List = []
                     var ok2 bool = true
                     try {
-                        rows2 = json.to_value(trash_list())
+                        rows2 = json.to_value(trash_list().await)
                     } catch (e) {
                         ok2 = false
                     }
@@ -4776,10 +4814,10 @@ widget App {
        var lr str = ""
        var lok bool = true
        try {
-           lr = lc_plan_b("restore_all" + "|" + "" + "|" + "" + "|" + "")
+           lr = lc_plan_b("restore_all" + "|" + "" + "|" + "" + "|" + "").await
        } catch (e9) {
            lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
        }
        store.LcGate(lr + "\u0001" + "restore_all" + "|" + "" + "|" + "" + "|" + "")
        if .store.lc_verdict == "drift" {
@@ -4791,7 +4829,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4806,7 +4844,7 @@ widget App {
            var lcr str = ""
            var lcok bool = true
            try {
-               lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+               lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
            } catch (e11) {
                lcok = false
            }
@@ -4820,7 +4858,7 @@ widget App {
                 var rows2 List = []
                 var ok2 bool = true
                 try {
-                    rows2 = json.to_value(trash_list())
+                    rows2 = json.to_value(trash_list().await)
                 } catch (e) {
                     ok2 = false
                 }
@@ -4837,7 +4875,7 @@ widget App {
                     var rows2 List = []
                     var ok2 bool = true
                     try {
-                        rows2 = json.to_value(trash_list())
+                        rows2 = json.to_value(trash_list().await)
                     } catch (e) {
                         ok2 = false
                     }
@@ -4877,10 +4915,10 @@ widget App {
        var lr str = ""
        var lok bool = true
        try {
-           lr = lc_plan_b("purge" + "|" + "" + "|" + "" + "|" + "")
+           lr = lc_plan_b("purge" + "|" + "" + "|" + "" + "|" + "").await
        } catch (e9) {
            lok = false
-            console_log("lc-plan-err: " + e9)
+            console_log("lc-plan-err")
        }
        store.LcGate(lr + "\u0001" + "purge" + "|" + "" + "|" + "" + "|" + "")
        if .store.lc_verdict == "drift" {
@@ -4892,7 +4930,7 @@ widget App {
                 var cbody str = ""
                 var cokr bool = true
                 try {
-                    cbody = read_wiki(p0)
+                    cbody = read_wiki(p0).await
                 } catch (e10) {
                     cokr = false
                 }
@@ -4907,7 +4945,7 @@ widget App {
            var lcr str = ""
            var lcok bool = true
            try {
-               lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis)
+               lcr = lc_commit_b(.store.lc_kind + "|" + .store.lc_a + "|" + .store.lc_b + "|" + .store.lc_c + "|" + .store.lc_basis).await
            } catch (e11) {
                lcok = false
            }
@@ -4922,7 +4960,7 @@ widget App {
                 var rows2 List = []
                 var ok2 bool = true
                 try {
-                    rows2 = json.to_value(trash_list())
+                    rows2 = json.to_value(trash_list().await)
                 } catch (e) {
                     ok2 = false
                 }

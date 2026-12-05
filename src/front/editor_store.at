@@ -99,11 +99,49 @@ fn lc_join_pipe(items List) str {
     return out
 }
 
+fn str_to_int(s str) int {
+    var acc int = 0
+    var neg bool = false
+    var started bool = false
+    var i int = 0
+    let n int = s.len()
+    while i < n {
+        let ch str = s.substr(i, 1)
+        if !started && ch == "-" {
+            neg = true
+            started = true
+        } else {
+            var d int = -1
+            if ch == "0" { d = 0 }
+            if ch == "1" { d = 1 }
+            if ch == "2" { d = 2 }
+            if ch == "3" { d = 3 }
+            if ch == "4" { d = 4 }
+            if ch == "5" { d = 5 }
+            if ch == "6" { d = 6 }
+            if ch == "7" { d = 7 }
+            if ch == "8" { d = 8 }
+            if ch == "9" { d = 9 }
+            if d >= 0 {
+                acc = acc * 10 + d
+                started = true
+            } else {
+                if started {
+                    break
+                }
+            }
+        }
+        i = i + 1
+    }
+    if neg { return -acc }
+    return acc
+}
+
 store EditorStore {
     model {
         // Tab 对象（key/path/title/body/original_body/dirty）。typed 声明
         // 纪律（裸 `= []` 在 VM 轨静默坏列表——PLAN-081 T-06）。
-        var tabs Array<str> = []
+        var tabs = []
         // str+"" 哨兵替代 ?str（"" 即无活动 tab）。
         var active_path str = ""
         var active_key str = ""
@@ -239,7 +277,7 @@ store EditorStore {
         var lc_basis str = ""
         // 受影响实例快照 [{uid,path,body,orig,doc}]（提交前捕获；协调按
         // tab_uid 定址 + 正文仍匹配才同步——晚输入保留，AC-07/08）。
-        var lc_snap Array<str> = []
+        var lc_snap = []
         // 漂移探测候选（清洁匹配 tab 的 path 串行 "p1|p2"——App 逐个
         // read_wiki 后 LcDrift 回填；清空即门终判）。
         var lc_pending str = ""
@@ -250,7 +288,7 @@ store EditorStore {
         var lc_block_list str = ""
         var lc_block_kind str = ""
         // 阻断行集（视图直读——label = title — reason 预拼，零视图内拼接）。
-        var lc_block_rows Array<str> = []
+        var lc_block_rows = []
         // App 读回面：verdict ∈ reject|blocked|drift|ok|done（gate/drift/
         // resolve 各阶段终态）；lc_moves = 回执 moves 域（App recents 键
         // 置换用——LcResolve 同步写入，双轨读回成立）。
@@ -284,7 +322,7 @@ store EditorStore {
 
     // msg 载荷单类型（编译器约束）：Open 单 map、Edit 单 str。
     msg {
-        Open(map), Edit(str), Save, Reload,
+        Open(str), Edit(str), Save, Reload,
         RequestReload, ReloadCancel, ReloadDiscard, ReloadReadOf,
         DraftDrainOf(str), DraftSettleOf(str, int, str, int, str), DraftRecover(str, int, int, str, int),
         RecoverHint(int),
@@ -307,7 +345,7 @@ store EditorStore {
         DelDirOpen, DelDirClose, RenDirOpen, RenDirClose,
         MoveDirOpen, MoveDirClose,
         WsWarn(str),
-        NavCommit(map), NavNote(str),
+        NavCommit(int, int, str, str, str, str, str), NavNote(str),
         LcGate(str), LcDrift(str), LcResolve(str), LcBlockCancel,
     }
 
@@ -330,8 +368,7 @@ store EditorStore {
 
         // ---- Open({path})：已开 tab 激活；否则 exists 守卫 + 读盘新 tab ----
         //（TreeSelect 语义收口于此——树选/菜单打开/旁路打开同口）。
-        .Open(args) -> {
-            var path = args.path
+        .Open(path) -> {
             var found int = -1
             var i int = 0
             while i < .tabs.len() {
@@ -341,11 +378,11 @@ store EditorStore {
                 i = i + 1
             }
             if found < 0 {
-                if exists(path) {
+                if exists(path).await {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(path)
+                        body = read_wiki(path).await
                     } catch (e) {
                         ok = false
                     }
@@ -424,9 +461,9 @@ store EditorStore {
                                 .draft_allocating = true
                                 try {
                                     if .draft_epoch == 0 {
-                                        .draft_epoch = draft_begin().parse_int()
+                                        .draft_epoch = str_to_int(draft_begin().await)
                                     }
-                                    .tabs[j].doc_id = draft_alloc()
+                                    .tabs[j].doc_id = draft_alloc().await
                                 } catch (ea) {
                                     console_log("draft-error: alloc exception")
                                 }
@@ -495,7 +532,7 @@ store EditorStore {
                             var r str = ""
                             var rok bool = true
                             try {
-                                r = draft_checkpoint(doc_id, .draft_epoch, erev, .tabs[f].path, .tabs[f].title, bodySnap, origSnap)
+                                r = draft_checkpoint(doc_id, .draft_epoch, erev, .tabs[f].path, .tabs[f].title, bodySnap, origSnap).await
                             } catch (e2) {
                                 rok = false
                             }
@@ -516,7 +553,7 @@ store EditorStore {
                             } else {
                                 var okhead bool = r.starts_with("ok:")
                                 if okhead {
-                                    var seqv int = r.substr(3, r.length - 3).parse_int()
+                                    var seqv int = str_to_int(r.substr(3, r.len() - 3))
                                     var first_ack bool = .tabs[g].draft_seq == 0
                                     .tabs[g].draft_seq = seqv
                                     .tabs[g].draft_conf = erev
@@ -581,7 +618,7 @@ store EditorStore {
             var r str = ""
             var rok bool = true
             try {
-                r = draft_settle(doc_id, seq, event, link_id, erev)
+                r = draft_settle(doc_id, seq, event, link_id, erev).await
             } catch (e) {
                 rok = false
             }
@@ -622,7 +659,7 @@ store EditorStore {
             var body str = ""
             var rok bool = true
             try {
-                body = draft_read(doc_id, seq)
+                body = draft_read(doc_id, seq).await
             } catch (e8) {
                 rok = false
             }
@@ -635,7 +672,7 @@ store EditorStore {
             if oklen {
                 var orig str = ""
                 try {
-                    orig = draft_read_orig(doc_id, seq)
+                    orig = draft_read_orig(doc_id, seq).await
                 } catch (e9) {
                     orig = ""
                 }
@@ -720,7 +757,7 @@ store EditorStore {
                 var save_erev int = .tabs[j].draft_erev
                 var save_body str = .tabs[j].body
                 if .tabs[j].path == "" {
-                    var p str = env_str("AUTO_SAVE_PATH")
+                    var p str = env_str("AUTO_SAVE_PATH").await
                     if p == "" {
                         p = dialog_save("untitled.ad")
                     }
@@ -732,12 +769,12 @@ store EditorStore {
                     }
                 }
                 if .tabs[j].path != "" {
-                    var saved bool = write_wiki(.tabs[j].path, save_body)
+                    var saved bool = write_wiki(.tabs[j].path, save_body).await
                     if saved {
                         var back str = ""
                         var okb bool = true
                         try {
-                            back = read_wiki(.tabs[j].path)
+                            back = read_wiki(.tabs[j].path).await
                         } catch (e) {
                             okb = false
                         }
@@ -804,7 +841,7 @@ store EditorStore {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(.tabs[i].path)
+                        body = read_wiki(.tabs[i].path).await
                     } catch (e) {
                         ok = false
                     }
@@ -913,7 +950,8 @@ store EditorStore {
             }
             if armed {
                 var proceed bool = true
-                if !exists(.reload_target_path) {
+                var reload_ex bool = exists(.reload_target_path).await
+                if !reload_ex {
                     .save_note = "重载失败：文件已不存在 " + .reload_target_path
                     console_log("reload: not-found " + .reload_target_path)
                     proceed = false
@@ -922,7 +960,7 @@ store EditorStore {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(.reload_target_path)
+                        body = read_wiki(.reload_target_path).await
                     } catch (e) {
                         ok = false
                     }
@@ -966,7 +1004,7 @@ store EditorStore {
                                     var sr str = ""
                                     var sok bool = true
                                     try {
-                                        sr = draft_settle(.reload_target_doc, .reload_target_seq, "discarded", "", .reload_target_conf)
+                                        sr = draft_settle(.reload_target_doc, .reload_target_seq, "discarded", "", .reload_target_conf).await
                                     } catch (e5) {
                                         sok = false
                                     }
@@ -1083,7 +1121,7 @@ store EditorStore {
                             var r str = ""
                             var rok bool = true
                             try {
-                                r = draft_settle(doc, seqv, "discarded", "", conf)
+                                r = draft_settle(doc, seqv, "discarded", "", conf).await
                             } catch (e3) {
                                 rok = false
                             }
@@ -1140,9 +1178,9 @@ store EditorStore {
                                 .draft_allocating = true
                                 try {
                                     if .draft_epoch == 0 {
-                                        .draft_epoch = draft_begin().parse_int()
+                                        .draft_epoch = str_to_int(draft_begin().await)
                                     }
-                                    .tabs[f].doc_id = draft_alloc()
+                                    .tabs[f].doc_id = draft_alloc().await
                                 } catch (eb) {
                                     console_log("draft-error: alloc exception (keep-close)")
                                 }
@@ -1234,12 +1272,12 @@ store EditorStore {
 
         // ---- 打开（AUTO_OPEN_PATH 测试旁路 → dialog_open）→ Open 同口 ----
         .ActOpen -> {
-            var p str = env_str("AUTO_OPEN_PATH")
+            var p str = env_str("AUTO_OPEN_PATH").await
             if p == "" {
                 p = dialog_open(".ad, .md")
             }
             if p != "" {
-                store.Open({ path: p })
+                store.Open(p)
             } else {
                 console_log("open: cancelled")
             }
@@ -1355,7 +1393,7 @@ store EditorStore {
         // ----
         .QuitKeepClose -> {
             if .draft_epoch == 0 {
-                .draft_epoch = draft_begin().parse_int()
+                .draft_epoch = str_to_int(draft_begin().await)
             }
             var fail bool = false
             var ks = .quit_keys.split("\u0001")
@@ -1377,9 +1415,9 @@ store EditorStore {
                             .draft_allocating = true
                             try {
                                 if .draft_epoch == 0 {
-                                    .draft_epoch = draft_begin().parse_int()
+                                    .draft_epoch = str_to_int(draft_begin().await)
                                 }
-                                .tabs[f].doc_id = draft_alloc()
+                                .tabs[f].doc_id = draft_alloc().await
                             } catch (ec) {
                                 console_log("draft-error: alloc exception (quit-keep)")
                             }
@@ -1465,7 +1503,7 @@ store EditorStore {
                     if .tabs[f].path == "" {
                         var p str = ""
                         if i == 0 {
-                            p = env_str("AUTO_SAVE_PATH")
+                            p = env_str("AUTO_SAVE_PATH").await
                         }
                         if p == "" {
                             p = dialog_save("untitled.ad")
@@ -1484,12 +1522,12 @@ store EditorStore {
                     }
                     if !fail {
                         if .tabs[f].path != "" {
-                            var saved bool = write_wiki(.tabs[f].path, body)
+                            var saved bool = write_wiki(.tabs[f].path, body).await
                             var okb bool = saved
                             if saved {
                                 var back str = ""
                                 try {
-                                    back = read_wiki(.tabs[f].path)
+                                    back = read_wiki(.tabs[f].path).await
                                 } catch (e) {
                                     okb = false
                                 }
@@ -1503,7 +1541,7 @@ store EditorStore {
                                 var doc str = .tabs[f].doc_id
                                 if seqv > 0 {
                                     try {
-                                        draft_settle(doc, seqv, "saved", "", conf)
+                                        draft_settle(doc, seqv, "saved", "", conf).await
                                     } catch (e6) {
                                         console_log("quit-save: settle failed " + doc)
                                     }
@@ -1555,7 +1593,7 @@ store EditorStore {
                         var r str = ""
                         var rok bool = true
                         try {
-                            r = draft_settle(doc, seqv, "discarded", "", conf)
+                            r = draft_settle(doc, seqv, "discarded", "", conf).await
                         } catch (e7) {
                             rok = false
                         }
@@ -1749,22 +1787,21 @@ store EditorStore {
         // 迟到门——旧结果零副作用）。成功 = 真实完成回执面：锚点非空提示
         // 不支持定位（§5.3——开页≠reveal），无锚清提示；不写 save_note、
         // 不清 dirty、不改 original_body、不结算草稿（源/目标保护面）。----
-        .NavCommit(a) -> {
+        .NavCommit(uid, gen, key, body, path, anchor, body2) -> {
             var ok bool = true
-            if a.uid != .active_uid {
+            if uid != .active_uid {
                 ok = false
             }
-            if a.gen != .sel_gen {
+            if gen != .sel_gen {
                 ok = false
             }
-            if a.key != .active_key {
+            if key != .active_key {
                 ok = false
             }
-            if a.body != .active_body {
+            if body != .active_body {
                 ok = false
             }
             if ok {
-                var path str = a.path
                 var found int = -1
                 var i int = 0
                 while i < .tabs.len() {
@@ -1780,8 +1817,8 @@ store EditorStore {
                         key: path,
                         path: path,
                         title: strip_ad(path),
-                        body: a.body2,
-                        original_body: a.body2,
+                        body: body2,
+                        original_body: body2,
                         dirty: false,
                         doc_id: "",
                         draft_erev: 0,
@@ -1800,9 +1837,8 @@ store EditorStore {
                     console_log("nav-activate: " + path)
                 }
                 store.TabActivate(found)
-                var anc str = a.anchor
-                if anc != "" {
-                    .wiki_nav_note = "已打开页面，暂不支持定位到锚点：" + anc
+                if anchor != "" {
+                    .wiki_nav_note = "已打开页面，暂不支持定位到锚点：" + anchor
                 } else {
                     .wiki_nav_note = ""
                 }
@@ -2189,7 +2225,7 @@ store EditorStore {
                                 var nb str = ""
                                 var nok bool = true
                                 try {
-                                    nb = read_wiki(.tabs[f].path)
+                                    nb = read_wiki(.tabs[f].path).await
                                 } catch (e) {
                                     nok = false
                                 }
