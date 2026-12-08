@@ -24,7 +24,7 @@ dep stylekit {
 
 // bps 蓝图池（filetree：tree_util/tree_icon；L1 零副本，PLAN-002 同族形态）。
 dep bps {
-    path: "../auto-lang/blueprints"
+    path: "../auto-lang/packages/blueprints"
 }
 
 // auto-os/PLAN-061 T-03：官方主题包正式接入——`vendor/themes` 为 UI 管理渠道
