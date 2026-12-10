@@ -378,11 +378,11 @@ store EditorStore {
                 i = i + 1
             }
             if found < 0 {
-                if exists(path).await {
+                if exists(path).wait {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(path).await
+                        body = read_wiki(path).wait
                     } catch (e) {
                         ok = false
                     }
@@ -461,9 +461,9 @@ store EditorStore {
                                 .draft_allocating = true
                                 try {
                                     if .draft_epoch == 0 {
-                                        .draft_epoch = str_to_int(draft_begin().await)
+                                        .draft_epoch = str_to_int(draft_begin().wait)
                                     }
-                                    .tabs[j].doc_id = draft_alloc().await
+                                    .tabs[j].doc_id = draft_alloc().wait
                                 } catch (ea) {
                                     console_log("draft-error: alloc exception")
                                 }
@@ -532,7 +532,7 @@ store EditorStore {
                             var r str = ""
                             var rok bool = true
                             try {
-                                r = draft_checkpoint(doc_id, .draft_epoch, erev, .tabs[f].path, .tabs[f].title, bodySnap, origSnap).await
+                                r = draft_checkpoint(doc_id, .draft_epoch, erev, .tabs[f].path, .tabs[f].title, bodySnap, origSnap).wait
                             } catch (e2) {
                                 rok = false
                             }
@@ -618,7 +618,7 @@ store EditorStore {
             var r str = ""
             var rok bool = true
             try {
-                r = draft_settle(doc_id, seq, event, link_id, erev).await
+                r = draft_settle(doc_id, seq, event, link_id, erev).wait
             } catch (e) {
                 rok = false
             }
@@ -659,7 +659,7 @@ store EditorStore {
             var body str = ""
             var rok bool = true
             try {
-                body = draft_read(doc_id, seq).await
+                body = draft_read(doc_id, seq).wait
             } catch (e8) {
                 rok = false
             }
@@ -672,7 +672,7 @@ store EditorStore {
             if oklen {
                 var orig str = ""
                 try {
-                    orig = draft_read_orig(doc_id, seq).await
+                    orig = draft_read_orig(doc_id, seq).wait
                 } catch (e9) {
                     orig = ""
                 }
@@ -757,7 +757,7 @@ store EditorStore {
                 var save_erev int = .tabs[j].draft_erev
                 var save_body str = .tabs[j].body
                 if .tabs[j].path == "" {
-                    var p str = env_str("AUTO_SAVE_PATH").await
+                    var p str = env_str("AUTO_SAVE_PATH").wait
                     if p == "" {
                         p = dialog_save("untitled.ad")
                     }
@@ -769,12 +769,12 @@ store EditorStore {
                     }
                 }
                 if .tabs[j].path != "" {
-                    var saved bool = write_wiki(.tabs[j].path, save_body).await
+                    var saved bool = write_wiki(.tabs[j].path, save_body).wait
                     if saved {
                         var back str = ""
                         var okb bool = true
                         try {
-                            back = read_wiki(.tabs[j].path).await
+                            back = read_wiki(.tabs[j].path).wait
                         } catch (e) {
                             okb = false
                         }
@@ -841,7 +841,7 @@ store EditorStore {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(.tabs[i].path).await
+                        body = read_wiki(.tabs[i].path).wait
                     } catch (e) {
                         ok = false
                     }
@@ -950,7 +950,7 @@ store EditorStore {
             }
             if armed {
                 var proceed bool = true
-                var reload_ex bool = exists(.reload_target_path).await
+                var reload_ex bool = exists(.reload_target_path).wait
                 if !reload_ex {
                     .save_note = "重载失败：文件已不存在 " + .reload_target_path
                     console_log("reload: not-found " + .reload_target_path)
@@ -960,7 +960,7 @@ store EditorStore {
                     var body str = ""
                     var ok bool = true
                     try {
-                        body = read_wiki(.reload_target_path).await
+                        body = read_wiki(.reload_target_path).wait
                     } catch (e) {
                         ok = false
                     }
@@ -1004,7 +1004,7 @@ store EditorStore {
                                     var sr str = ""
                                     var sok bool = true
                                     try {
-                                        sr = draft_settle(.reload_target_doc, .reload_target_seq, "discarded", "", .reload_target_conf).await
+                                        sr = draft_settle(.reload_target_doc, .reload_target_seq, "discarded", "", .reload_target_conf).wait
                                     } catch (e5) {
                                         sok = false
                                     }
@@ -1121,7 +1121,7 @@ store EditorStore {
                             var r str = ""
                             var rok bool = true
                             try {
-                                r = draft_settle(doc, seqv, "discarded", "", conf).await
+                                r = draft_settle(doc, seqv, "discarded", "", conf).wait
                             } catch (e3) {
                                 rok = false
                             }
@@ -1178,9 +1178,9 @@ store EditorStore {
                                 .draft_allocating = true
                                 try {
                                     if .draft_epoch == 0 {
-                                        .draft_epoch = str_to_int(draft_begin().await)
+                                        .draft_epoch = str_to_int(draft_begin().wait)
                                     }
-                                    .tabs[f].doc_id = draft_alloc().await
+                                    .tabs[f].doc_id = draft_alloc().wait
                                 } catch (eb) {
                                     console_log("draft-error: alloc exception (keep-close)")
                                 }
@@ -1272,7 +1272,7 @@ store EditorStore {
 
         // ---- 打开（AUTO_OPEN_PATH 测试旁路 → dialog_open）→ Open 同口 ----
         .ActOpen -> {
-            var p str = env_str("AUTO_OPEN_PATH").await
+            var p str = env_str("AUTO_OPEN_PATH").wait
             if p == "" {
                 p = dialog_open(".ad, .md")
             }
@@ -1393,7 +1393,7 @@ store EditorStore {
         // ----
         .QuitKeepClose -> {
             if .draft_epoch == 0 {
-                .draft_epoch = str_to_int(draft_begin().await)
+                .draft_epoch = str_to_int(draft_begin().wait)
             }
             var fail bool = false
             var ks = .quit_keys.split("\u0001")
@@ -1415,9 +1415,9 @@ store EditorStore {
                             .draft_allocating = true
                             try {
                                 if .draft_epoch == 0 {
-                                    .draft_epoch = str_to_int(draft_begin().await)
+                                    .draft_epoch = str_to_int(draft_begin().wait)
                                 }
-                                .tabs[f].doc_id = draft_alloc().await
+                                .tabs[f].doc_id = draft_alloc().wait
                             } catch (ec) {
                                 console_log("draft-error: alloc exception (quit-keep)")
                             }
@@ -1503,7 +1503,7 @@ store EditorStore {
                     if .tabs[f].path == "" {
                         var p str = ""
                         if i == 0 {
-                            p = env_str("AUTO_SAVE_PATH").await
+                            p = env_str("AUTO_SAVE_PATH").wait
                         }
                         if p == "" {
                             p = dialog_save("untitled.ad")
@@ -1522,12 +1522,12 @@ store EditorStore {
                     }
                     if !fail {
                         if .tabs[f].path != "" {
-                            var saved bool = write_wiki(.tabs[f].path, body).await
+                            var saved bool = write_wiki(.tabs[f].path, body).wait
                             var okb bool = saved
                             if saved {
                                 var back str = ""
                                 try {
-                                    back = read_wiki(.tabs[f].path).await
+                                    back = read_wiki(.tabs[f].path).wait
                                 } catch (e) {
                                     okb = false
                                 }
@@ -1541,7 +1541,7 @@ store EditorStore {
                                 var doc str = .tabs[f].doc_id
                                 if seqv > 0 {
                                     try {
-                                        draft_settle(doc, seqv, "saved", "", conf).await
+                                        draft_settle(doc, seqv, "saved", "", conf).wait
                                     } catch (e6) {
                                         console_log("quit-save: settle failed " + doc)
                                     }
@@ -1593,7 +1593,7 @@ store EditorStore {
                         var r str = ""
                         var rok bool = true
                         try {
-                            r = draft_settle(doc, seqv, "discarded", "", conf).await
+                            r = draft_settle(doc, seqv, "discarded", "", conf).wait
                         } catch (e7) {
                             rok = false
                         }
@@ -2225,7 +2225,7 @@ store EditorStore {
                                 var nb str = ""
                                 var nok bool = true
                                 try {
-                                    nb = read_wiki(.tabs[f].path).await
+                                    nb = read_wiki(.tabs[f].path).wait
                                 } catch (e) {
                                     nok = false
                                 }
